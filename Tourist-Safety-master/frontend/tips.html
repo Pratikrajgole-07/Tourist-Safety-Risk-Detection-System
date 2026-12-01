@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>AI Translator | Neural Nexus</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <!-- Premium Styles -->
+  <link href="css/style.css" rel="stylesheet">
+</head>
+
+<body>
+
+  <!-- Navbar -->
+  <nav class="navbar navbar-glass fixed-top">
+    <div class="container-fluid">
+      <a class="navbar-brand" href="index.html">⬅ Back to Home</a>
+    </div>
+  </nav>
+
+  <!-- Translator Card -->
+  <div class="form-card" style="margin-top: 120px;">
+    <h2 class="text-center mb-4">🌐 AI Translator</h2>
+    <p class="text-center text-muted mb-4">Instant bridging of language barriers.</p>
+
+    <div class="row g-3 mb-3">
+      <div class="col-6">
+        <label for="fromLang" class="form-label text-muted small">From</label>
+        <select id="fromLang" class="form-select">
+          <option value="en">English</option>
+          <option value="hi">Hindi</option>
+          <option value="te">Telugu</option>
+        </select>
+      </div>
+      <div class="col-6">
+        <label for="toLang" class="form-label text-muted small">To</label>
+        <select id="toLang" class="form-select">
+          <option value="hi">Hindi</option>
+          <option value="te">Telugu</option>
+          <option value="en">English</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="text-center mb-3"><button type="button" class="btn btn-outline-secondary btn-sm" onclick="swapLanguages()">⇄ Swap languages</button></div>
+
+    <div class="mb-4">
+      <textarea id="inputText" class="form-control" rows="3" placeholder="Type here... (e.g. 'Help me')"
+        style="resize: none;"></textarea>
+    </div>
+
+    <button class="btn w-100" onclick="translateText()"
+      style="background: var(--navy-800); color: white; padding: 12px; border-radius: 12px;">Translate Now</button>
+
+    <div class="mt-4 p-3 rounded"
+      style="background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.2); min-height: 60px;">
+      <small class="text-uppercase text-muted" style="font-size: 0.7rem; font-weight: 700;">Result</small>
+      <div id="outputText" class="fw-bold fs-5" style="color: var(--navy-900);">...</div>
+    </div>
+  </div>
+
+  <script src="js/app.js"></script>
+  <script>
+    const OFFLINE_TRANSLATIONS = {
+      'en-hi': {
+        'help':'मदद', 'help me':'मेरी मदद करें', 'i need help':'मुझे मदद चाहिए',
+        'where is the police station?':'पुलिस स्टेशन कहाँ है?', 'call the police':'पुलिस को बुलाइए',
+        'i need a doctor':'मुझे डॉक्टर चाहिए', 'where is the hospital?':'अस्पताल कहाँ है?',
+        'i am lost':'मैं रास्ता भटक गया हूँ', 'please help me':'कृपया मेरी मदद करें',
+        'i am in danger':'मैं खतरे में हूँ', 'call an ambulance':'एम्बुलेंस बुलाइए',
+        'where is the hotel?':'होटल कहाँ है?', 'i lost my passport':'मेरा पासपोर्ट खो गया है'
+      },
+      'hi-en': {
+        'मदद':'help', 'मेरी मदद करें':'help me', 'मुझे मदद चाहिए':'i need help',
+        'पुलिस स्टेशन कहाँ है?':'where is the police station?', 'पुलिस को बुलाइए':'call the police',
+        'मुझे डॉक्टर चाहिए':'i need a doctor', 'अस्पताल कहाँ है?':'where is the hospital?',
+        'मैं रास्ता भटक गया हूँ':'i am lost', 'कृपया मेरी मदद करें':'please help me',
+        'मैं खतरे में हूँ':'i am in danger', 'एम्बुलेंस बुलाइए':'call an ambulance',
+        'होटल कहाँ है?':'where is the hotel?', 'मेरा पासपोर्ट खो गया है':'i lost my passport'
+      },
+      'en-te': {
+        'help':'సహాయం', 'help me':'నాకు సహాయం చేయండి', 'i need help':'నాకు సహాయం కావాలి',
+        'where is the police station?':'పోలీస్ స్టేషన్ ఎక్కడ ఉంది?', 'call the police':'పోలీసులను పిలవండి',
+        'i need a doctor':'నాకు డాక్టర్ కావాలి', 'where is the hospital?':'ఆసుపత్రి ఎక్కడ ఉంది?',
+        'i am lost':'నేను దారి తప్పిపోయాను', 'please help me':'దయచేసి నాకు సహాయం చేయండి',
+        'i am in danger':'నేను ప్రమాదంలో ఉన్నాను', 'call an ambulance':'అంబులెన్స్‌ను పిలవండి',
+        'where is the hotel?':'హోటల్ ఎక్కడ ఉంది?', 'i lost my passport':'నా పాస్‌పోర్ట్ పోయింది'
+      },
+      'te-en': {
+        'సహాయం':'help', 'నాకు సహాయం చేయండి':'help me', 'నాకు సహాయం కావాలి':'i need help',
+        'పోలీస్ స్టేషన్ ఎక్కడ ఉంది?':'where is the police station?', 'పోలీసులను పిలవండి':'call the police',
+        'నాకు డాక్టర్ కావాలి':'i need a doctor', 'ఆసుపత్రి ఎక్కడ ఉంది?':'where is the hospital?',
+        'నేను దారి తప్పిపోయాను':'i am lost', 'దయచేసి నాకు సహాయం చేయండి':'please help me',
+        'నేను ప్రమాదంలో ఉన్నాను':'i am in danger', 'అంబులెన్స్‌ను పిలవండి':'call an ambulance',
+        'హోటల్ ఎక్కడ ఉంది?':'where is the hotel?', 'నా పాస్‌పోర్ట్ పోయింది':'i lost my passport'
+      }
+    };
+
+    function offlineTranslate(from, to, text) {
+      const table = OFFLINE_TRANSLATIONS[`${from}-${to}`] || {};
+      const clean = text.trim().toLowerCase();
+      if (table[clean]) return { text: table[clean], exact: true };
+      // Preserve punctuation and try phrase-level matching.
+      let result = text;
+      for (const [src, dst] of Object.entries(table).sort((a,b)=>b[0].length-a[0].length)) {
+        const re = new RegExp(src.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+        result = result.replace(re, dst);
+      }
+      return { text: result, exact: result !== text };
+    }
+
+    async function translateText() {
+      const from = document.getElementById('fromLang').value;
+      const to = document.getElementById('toLang').value;
+      const input = document.getElementById('inputText').value.trim();
+      const output = document.getElementById('outputText');
+      if (!input) {
+        window.toaster.show('Please enter text first.', 'warning');
+        return;
+      }
+      if (from === to) { output.textContent = input; speakTranslation(input, to); return; }
+
+      output.textContent = 'Translating…';
+      try {
+        const data = await window.getJson(`${window.API_BASE}/api/translate`, {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({source:from,target:to,text:input})
+        });
+        if (data && data.translation) {
+          output.textContent = data.translation;
+          window.toaster.show(data.fallback ? 'Offline safety translation used.' : 'Translation complete.', 'success');
+          speakTranslation(data.translation, to);
+          return;
+        }
+        throw new Error('Translator returned no result.');
+      } catch (e) {
+        // The page remains usable even if the backend or online service is unavailable.
+        const local = offlineTranslate(from, to, input);
+        output.textContent = local.text;
+        if (local.exact) {
+          window.toaster.show('Online translator unavailable; used the built-in safety phrasebook.', 'warning');
+          speakTranslation(local.text, to);
+        } else {
+          window.toaster.show('This sentence is not in the offline phrasebook. Start the FastAPI server for full translation.', 'error');
+        }
+      }
+    }
+
+    function swapLanguages() {
+      const a=document.getElementById('fromLang'), b=document.getElementById('toLang');
+      [a.value,b.value]=[b.value,a.value];
+      const input=document.getElementById('inputText'), output=document.getElementById('outputText');
+      [input.value,output.textContent]=[output.textContent==='...'?'':output.textContent,input.value];
+    }
+
+    function speakTranslation(text, lang) {
+      if (!('speechSynthesis' in window) || !text) return;
+      const u=new SpeechSynthesisUtterance(text);
+      u.lang=lang==='hi'?'hi-IN':lang==='te'?'te-IN':'en-IN';
+      speechSynthesis.cancel(); speechSynthesis.speak(u);
+    }
+
+    document.getElementById('inputText').addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') translateText();
+    });
+  </script>
+</body>
+</html>

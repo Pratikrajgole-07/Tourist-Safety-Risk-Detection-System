@@ -1,0 +1,435 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <title>Emergency Services - Neural Nexus</title>
+
+  <!-- Bootstrap -->
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css"
+    rel="stylesheet"
+  >
+
+  <!-- Google Fonts -->
+  <link
+    href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap"
+    rel="stylesheet"
+  >
+
+  <!-- Project Styles -->
+  <link href="css/style.css" rel="stylesheet">
+</head>
+
+<body>
+
+  <!-- Navbar -->
+  <nav class="navbar navbar-glass fixed-top">
+    <div class="container-fluid">
+      <a class="navbar-brand" href="index.html">
+        ⬅ Back to Home
+      </a>
+    </div>
+  </nav>
+
+  <!-- SOS Container -->
+  <div class="sos-container">
+
+    <div class="card-sos text-center">
+
+      <h2
+        class="display-5 fw-bold mb-2"
+        style="color: var(--navy-900);"
+      >
+        Emergency Services
+      </h2>
+
+      <p class="text-muted mb-5">
+        Tap a button below to instantly alert services.
+      </p>
+
+      <!-- Emergency Buttons -->
+      <div class="row g-3">
+
+        <!-- Police -->
+        <div class="col-6 col-md-3">
+          <button
+            class="btn btn-sos-large btn-police w-100"
+            id="btnPolice"
+            type="button"
+          >
+            <span>🚓</span> Police
+          </button>
+        </div>
+
+        <!-- Ambulance -->
+        <div class="col-6 col-md-3">
+          <button
+            class="btn btn-sos-large btn-amb w-100"
+            id="btnAmb"
+            type="button"
+          >
+            <span>🚑</span> Ambulance
+          </button>
+        </div>
+
+        <!-- Fire -->
+        <div class="col-6 col-md-3">
+          <button
+            class="btn btn-sos-large btn-fire w-100"
+            id="btnFire"
+            type="button"
+          >
+            <span>🔥</span> Fire
+          </button>
+        </div>
+
+        <!-- Helpline -->
+        <div class="col-6 col-md-3">
+          <button
+            class="btn btn-sos-large btn-help w-100"
+            id="btnHelp"
+            type="button"
+          >
+            <span>📞</span> Helpline
+          </button>
+        </div>
+
+      </div>
+
+      <!-- GPS Status -->
+      <div class="mt-4">
+        <div id="gpsStatus" class="small fw-bold text-muted">
+          GPS location will be requested when SOS is pressed.
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Existing Project JavaScript -->
+  <script src="js/app.js"></script>
+
+  <script>
+
+    // ==========================================
+    // API CONFIGURATION
+    // ==========================================
+
+    const API_BASE = window.API_BASE;
+
+    const notify = (msg, type) => {
+      if (window.toaster) {
+        window.toaster.show(msg, type);
+      } else {
+        alert(msg);
+      }
+    };
+
+    const gpsStatus = document.getElementById("gpsStatus");
+
+    function updateGPSStatus(message, color = "text-muted") {
+      gpsStatus.className = `small fw-bold ${color}`;
+      gpsStatus.innerText = message;
+    }
+
+
+    // ==========================================
+    // TOURIST AUTHENTICATION
+    // ==========================================
+
+    function getTouristIdentity() {
+
+      let id = localStorage.getItem("currentTouristId");
+
+      const token = localStorage.getItem("currentTouristToken");
+
+      // Recover tourist ID from JWT if necessary
+      if (!id && token) {
+
+        try {
+
+          const part = token.split(".")[1];
+
+          const normalized = part
+            .replace(/-/g, "+")
+            .replace(/_/g, "/");
+
+          const json = decodeURIComponent(
+            atob(normalized)
+              .split("")
+              .map(c =>
+                "%" +
+                ("00" + c.charCodeAt(0).toString(16)).slice(-2)
+              )
+              .join("")
+          );
+
+          const payload = JSON.parse(json);
+
+          id = payload.sub || null;
+
+          if (id) {
+            localStorage.setItem("currentTouristId", id);
+          }
+
+        } catch (error) {
+          console.error("Tourist ID recovery failed:", error);
+        }
+      }
+
+      if (!id || !token) {
+
+        notify(
+          "No active Tourist ID found. Submit the Application Form first.",
+          "error"
+        );
+
+        return null;
+      }
+
+      return { id, token };
+    }
+
+
+    // ==========================================
+    // GET FRESH GPS LOCATION
+    // ==========================================
+
+    function getPosition() {
+
+      return new Promise((resolve, reject) => {
+
+        if (!navigator.geolocation) {
+
+          reject(
+            new Error("GPS is not supported by this browser.")
+          );
+
+          return;
+        }
+
+        if (!window.isSecureContext) {
+
+          reject(
+            new Error(
+              "GPS requires HTTPS or localhost. Open the secure website."
+            )
+          );
+
+          return;
+        }
+
+        navigator.geolocation.getCurrentPosition(
+
+          (position) => {
+
+            const coords = {
+              lat: position.coords.latitude,
+              lng: position.coords.longitude,
+              accuracy: position.coords.accuracy
+            };
+
+            console.log("Fresh GPS position:", coords);
+
+            updateGPSStatus(
+              `GPS received. Accuracy: approximately ${Math.round(coords.accuracy)} metres.`,
+              "text-success"
+            );
+
+            resolve(coords);
+          },
+
+          (error) => {
+
+            let message = "Unable to get current GPS location.";
+
+            if (error.code === 1) {
+
+              message =
+                "Location permission denied. Allow location access in browser settings.";
+
+            } else if (error.code === 2) {
+
+              message =
+                "GPS position unavailable. Check device location services.";
+
+            } else if (error.code === 3) {
+
+              message =
+                "GPS request timed out. Please try again.";
+
+            }
+
+            console.error("GPS error:", error);
+
+            updateGPSStatus(message, "text-danger");
+
+            reject(new Error(message));
+          },
+
+          {
+            enableHighAccuracy: true,
+            timeout: 20000,
+            maximumAge: 0
+          }
+
+        );
+
+      });
+    }
+
+
+    // ==========================================
+    // SEND SOS TO FASTAPI
+    // ==========================================
+
+    async function sendSOS(service) {
+
+      const identity = getTouristIdentity();
+
+      if (!identity) return;
+
+      // Prevent multiple requests while SOS is being sent
+      const buttons = [
+        document.getElementById("btnPolice"),
+        document.getElementById("btnAmb"),
+        document.getElementById("btnFire"),
+        document.getElementById("btnHelp")
+      ];
+
+      buttons.forEach(button => {
+        button.disabled = true;
+      });
+
+      updateGPSStatus(
+        "Getting your current GPS location...",
+        "text-primary"
+      );
+
+      try {
+
+        // Step 1: Get GPS location
+        const coords = await getPosition();
+
+        console.log("Sending SOS coordinates:", coords);
+
+        // Step 2: Send SOS request to backend
+        const res = await fetch(`${API_BASE}/api/sos`, {
+
+          method: "POST",
+
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${identity.token}`
+          },
+
+          body: JSON.stringify({
+
+            tourist_id: identity.id,
+
+            service: service,
+
+            lat: coords.lat,
+
+            lng: coords.lng
+
+          })
+
+        });
+
+        // Step 3: Read backend response
+        const data = await res.json();
+
+        if (!res.ok) {
+
+          throw new Error(
+            data.detail || "SOS request failed."
+          );
+
+        }
+
+        console.log("SOS server response:", data);
+
+        // Step 4: Display result
+        if (data.email_status === "sent") {
+
+          notify(
+            `SOS recorded and email accepted by SMTP. GPS accuracy: approximately ${Math.round(coords.accuracy)} metres.`,
+            "success"
+          );
+
+        } else {
+
+          notify(
+            `SOS recorded. GPS location sent: ${coords.lat.toFixed(6)}, ${coords.lng.toFixed(6)}. Email status: ${data.email_status || "not reported"}.`,
+            "success"
+          );
+
+        }
+
+        updateGPSStatus(
+          `SOS submitted with GPS coordinates: ${coords.lat.toFixed(6)}, ${coords.lng.toFixed(6)}`,
+          "text-success"
+        );
+
+      } catch (error) {
+
+        console.error("SOS error:", error);
+
+        notify(
+          "SOS error: " + error.message,
+          "error"
+        );
+
+      } finally {
+
+        // Re-enable all SOS buttons
+        buttons.forEach(button => {
+          button.disabled = false;
+        }
+      );
+
+      }
+    }
+
+
+    // ==========================================
+    // EMERGENCY BUTTON EVENTS
+    // ==========================================
+
+    // Police SOS
+    document
+      .getElementById("btnPolice")
+      .addEventListener("click", () => {
+        sendSOS("police");
+      });
+
+    // Ambulance SOS
+    document
+      .getElementById("btnAmb")
+      .addEventListener("click", () => {
+        sendSOS("ambulance");
+      });
+
+    // Fire SOS
+    document
+      .getElementById("btnFire")
+      .addEventListener("click", () => {
+        sendSOS("fire");
+      });
+
+    // Helpline SOS
+    document
+      .getElementById("btnHelp")
+      .addEventListener("click", () => {
+        sendSOS("helpline");
+      });
+
+  </script>
+
+</body>
+</html>

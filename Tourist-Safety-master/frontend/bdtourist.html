@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Tourist Dashboard | Smart Safety</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <link href="css/style.css" rel="stylesheet">
+  <style>
+    .data-card{background:rgba(255,255,255,.92);border:1px solid rgba(15,23,42,.08);border-radius:18px;padding:20px;height:100%;box-shadow:0 8px 25px rgba(15,23,42,.06)}
+    .data-label{font-size:.75rem;text-transform:uppercase;letter-spacing:.7px;color:#64748b;font-weight:600;margin-bottom:5px}
+    .data-value{font-size:1rem;color:#0f172a;font-weight:600;word-break:break-word}
+    .section-title{color:var(--navy-800);font-weight:700}
+  </style>
+</head>
+<body>
+  <nav class="navbar navbar-glass fixed-top">
+    <div class="container-fluid">
+      <a class="navbar-brand" href="index.html">⬅ Back to Home</a>
+      <button class="btn btn-sm btn-light" onclick="loadDashboard()">↻ Refresh</button>
+    </div>
+  </nav>
+
+  <div class="container" style="margin-top:100px; padding-bottom:50px;">
+    <div id="pageStatus"></div>
+    <div id="myId" class="mb-4"></div>
+    <div id="applicationData"></div>
+
+    <div class="content-card mt-4">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h4 class="mb-0 section-title">My Incident Reports</h4>
+        <a href="report.html" class="btn btn-sm btn-primary">+ Report Incident</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table-glass">
+          <thead><tr><th>Issue</th><th>Category</th><th>Status</th><th>Date</th></tr></thead>
+          <tbody id="reportTable"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/app.js"></script>
+  <script>
+    const idBox = document.getElementById("myId");
+    const applicationData = document.getElementById("applicationData");
+    const reportTable = document.getElementById("reportTable");
+    const pageStatus = document.getElementById("pageStatus");
+
+    const esc = (v) => String(v ?? '-').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const fmtDate = (v) => {
+      if (!v) return '-';
+      const d = new Date(v);
+      return Number.isNaN(d.getTime()) ? esc(v) : d.toLocaleString();
+    };
+    const field = (label, value) => `<div class="col-md-4 col-sm-6"><div class="data-card"><div class="data-label">${label}</div><div class="data-value">${esc(value)}</div></div></div>`;
+
+    async function loadDashboard() {
+      pageStatus.innerHTML = '<div class="alert alert-info">Loading your application data...</div>';
+      const token = localStorage.getItem("currentTouristToken");
+      const currentId = localStorage.getItem("currentTouristId");
+
+      if (!token || !currentId) {
+        pageStatus.innerHTML = `<div class="alert alert-warning"><strong>No active Tourist ID found.</strong> Please submit the Application Form first on this same browser.</div>`;
+        idBox.innerHTML = '';
+        applicationData.innerHTML = '';
+        reportTable.innerHTML = "<tr><td colspan='4' class='text-center text-muted p-4'>No active tourist profile.</td></tr>";
+        return;
+      }
+
+      try {
+        const profile = await window.getJson(`${window.API_BASE}/api/verify/${encodeURIComponent(token)}`);
+        if (profile.id !== currentId) throw new Error("Tourist identity mismatch. Please generate the ID again.");
+
+        pageStatus.innerHTML = '<div class="alert alert-success">✓ Application data loaded successfully from the server database.</div>';
+        idBox.innerHTML = `
+          <div class="hero-card text-start p-4">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+              <div>
+                <div class="text-white-50 mb-1 text-uppercase small">Welcome back</div>
+                <h2 class="mb-2 fw-bold text-white">${esc(profile.name)}</h2>
+                <span class="badge bg-white text-dark">Tourist ID: ${esc(profile.id)}</span>
+                <span class="badge bg-success ms-2">Verified</span>
+              </div>
+              <div class="display-1 text-white opacity-25">🆔</div>
+            </div>
+          </div>`;
+
+        applicationData.innerHTML = `
+          <div class="content-card">
+            <h4 class="section-title mb-4">📋 My Application Details</h4>
+            <div class="row g-3">
+              ${field('Full Name', profile.name)}
+              ${field('Nationality', profile.nationality)}
+              ${field('Phone', profile.phone)}
+              ${field('Emergency Contact Number', profile.emergency_contact_phone)}
+              ${field('Trip Start', fmtDate(profile.trip_start))}
+              ${field('Trip End', fmtDate(profile.trip_end))}
+              ${field('Itinerary', profile.itinerary)}
+              ${field('Location Tracking', profile.tracking === 'yes' ? 'Enabled' : profile.tracking === 'no' ? 'Disabled' : profile.tracking)}
+              ${field('Preferred Language', profile.preferred_language)}
+              ${field('Application Created', fmtDate(profile.created_at))}
+            </div>
+            <div class="mt-4 p-3 rounded-3 bg-light">
+              <div class="data-label">Blockchain Status</div>
+              <div class="data-value">${profile.onchain_verified === true ? '✓ Verified on blockchain' : profile.onchain_verified === false ? '⚠ Blockchain verification failed' : 'ℹ Server/JWT verified (blockchain not configured)'}</div>
+            </div>
+          </div>`;
+
+        const reports = await window.getJson(`${window.API_BASE}/api/reports/mine`, { headers: { 'Authorization': `Bearer ${token}` } });
+        if (!reports.length) {
+          reportTable.innerHTML = "<tr><td colspan='4' class='text-center text-muted p-4'>You haven't submitted any incident reports.</td></tr>";
+        } else {
+          reportTable.innerHTML = reports.map(item => {
+            const status = String(item.status || 'open').toLowerCase();
+            const css = status === 'closed' ? 'status-safe' : status === 'reviewing' ? 'status-progress' : 'status-open';
+            return `<tr><td><span class="fw-bold text-dark">${esc(item.description)}</span></td><td>${esc(item.category)}</td><td><span class="status-pill ${css}">${esc(item.status)}</span></td><td>${fmtDate(item.created_at)}</td></tr>`;
+          }).join('');
+        }
+      } catch (e) {
+        pageStatus.innerHTML = `<div class="alert alert-danger"><strong>Dashboard error:</strong> ${esc(e.message)}<br><small>Make sure the FastAPI backend is running on port 8000 and then click Refresh.</small></div>`;
+        idBox.innerHTML = '';
+        applicationData.innerHTML = '';
+        reportTable.innerHTML = "<tr><td colspan='4' class='text-center text-muted p-4'>Could not load dashboard data.</td></tr>";
+      }
+    }
+    loadDashboard();
+  </script>
+</body>
+</html>
