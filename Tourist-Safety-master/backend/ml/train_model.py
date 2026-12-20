@@ -1,118 +1,241 @@
+
 """
-Trains the anomaly detection model on synthetic data and saves it to
-model.joblib. Rerun this any time features.py or the sample generation
-below changes shape.
+Trains the anomaly detection model on synthetic tourist data
+and saves it as model.joblib in the same directory.
 
-There's no real tourist movement dataset to train on (obviously - this
-is a hackathon prototype, not a deployed system with a year of GPS
-logs), so this generates synthetic "normal" tourist behavior and mixes
-in a smaller set of the anomaly types the problem statement calls out:
-prolonged inactivity, implausible speed jumps, erratic route deviation,
-and repeated risk-zone entries. IsolationForest is the right model for
-this - it's built for exactly this "learn what normal looks like, flag
-what doesn't fit" setup, and it doesn't need labeled anomalies to train
-on, just an assumed contamination rate.
-
-This is explicitly a placeholder for real training data. Swap in actual
-anonymized location logs the moment there's enough of them and this
-becomes a real model instead of a reasonable simulation of one.
-
-Usage:
-    python3 train_model.py
+Run:
+    python train_model.py
 """
+
 import random
+from pathlib import Path
+
 import joblib
 import numpy as np
+import sklearn
 from sklearn.ensemble import IsolationForest
 
 from features import FEATURE_NAMES
 
+
+# --------------------------------------------------
+# Configuration
+# --------------------------------------------------
+
 random.seed(42)
 np.random.seed(42)
 
+BASE_DIR = Path(__file__).resolve().parent
+MODEL_PATH = BASE_DIR / "model.joblib"
+
+N_NORMAL = 1900
+N_ANOMALY = 100
+
+
+# --------------------------------------------------
+# Generate normal tourist behavior
+# --------------------------------------------------
 
 def normal_sample():
-    """A tourist doing ordinary sightseeing: walking pace to light traffic,
-    checks in every several minutes, sticks to a small area, rarely
-    wanders into a flagged zone."""
-    avg_speed = max(0, np.random.normal(12, 8))       # walking to auto-rickshaw pace
-    max_speed = avg_speed + max(0, np.random.normal(8, 6))
-    gap_minutes = max(0, np.random.normal(12, 8))       # checks in fairly often
-    path_std = max(0, np.random.normal(0.8, 0.5))       # sticks to a small area
-    zone_entries = np.random.choice([0, 0, 0, 0, 1], p=[0.6, 0.15, 0.1, 0.1, 0.05])
-    return [avg_speed, max_speed, gap_minutes, path_std, float(zone_entries)]
 
+    avg_speed = max(0, np.random.normal(12, 8))
+    max_speed = avg_speed + max(0, np.random.normal(8, 6))
+    gap_minutes = max(0, np.random.normal(12, 8))
+    path_std = max(0, np.random.normal(0.8, 0.5))
+
+    zone_entries = np.random.choice(
+        [0, 1],
+        p=[0.95, 0.05]
+    )
+
+    return [
+        avg_speed,
+        max_speed,
+        gap_minutes,
+        path_std,
+        float(zone_entries)
+    ]
+
+
+# --------------------------------------------------
+# Generate anomalous tourist behavior
+# --------------------------------------------------
 
 def anomaly_sample():
-    """One of the anomaly types the problem statement names, picked at random."""
-    kind = random.choice(["inactivity", "speed_spoof", "route_deviation", "zone_pattern"])
+
+    kind = random.choice([
+        "inactivity",
+        "speed_spoof",
+        "route_deviation",
+        "zone_pattern"
+    ])
 
     if kind == "inactivity":
+
         avg_speed = max(0, np.random.normal(5, 4))
         max_speed = avg_speed + max(0, np.random.normal(3, 2))
-        gap_minutes = np.random.uniform(90, 400)          # gone dark for a long stretch
+        gap_minutes = np.random.uniform(90, 400)
         path_std = max(0, np.random.normal(0.5, 0.3))
         zone_entries = np.random.choice([0, 1])
 
     elif kind == "speed_spoof":
-        avg_speed = np.random.uniform(150, 600)            # not a real travel speed
+
+        avg_speed = np.random.uniform(150, 600)
         max_speed = avg_speed + np.random.uniform(50, 300)
         gap_minutes = max(0, np.random.normal(10, 5))
         path_std = np.random.uniform(5, 20)
         zone_entries = np.random.choice([0, 1])
 
     elif kind == "route_deviation":
+
         avg_speed = max(0, np.random.normal(20, 10))
         max_speed = avg_speed + max(0, np.random.normal(15, 8))
         gap_minutes = max(0, np.random.normal(15, 10))
-        path_std = np.random.uniform(8, 30)                 # wandering way off any normal radius
+        path_std = np.random.uniform(8, 30)
         zone_entries = np.random.choice([0, 1, 2])
 
-    else:  # zone_pattern
+    else:
+
         avg_speed = max(0, np.random.normal(12, 6))
         max_speed = avg_speed + max(0, np.random.normal(8, 5))
         gap_minutes = max(0, np.random.normal(12, 6))
         path_std = max(0, np.random.normal(1.5, 1))
-        zone_entries = np.random.uniform(4, 10)              # repeatedly walking into flagged zones
+        zone_entries = np.random.uniform(4, 10)
 
-    return [avg_speed, max_speed, gap_minutes, path_std, float(zone_entries)]
+    return [
+        avg_speed,
+        max_speed,
+        gap_minutes,
+        path_std,
+        float(zone_entries)
+    ]
 
 
-def build_dataset(n_normal=1900, n_anomaly=100):
-    X = [normal_sample() for _ in range(n_normal)] + [anomaly_sample() for _ in range(n_anomaly)]
-    return np.array(X)
+# --------------------------------------------------
+# Build training dataset
+# --------------------------------------------------
 
+def build_dataset(
+    n_normal=N_NORMAL,
+    n_anomaly=N_ANOMALY
+):
+
+    X = (
+        [normal_sample() for _ in range(n_normal)]
+        +
+        [anomaly_sample() for _ in range(n_anomaly)]
+    )
+
+    X = np.asarray(X, dtype=np.float64)
+
+    expected_features = len(FEATURE_NAMES)
+
+    if X.ndim != 2 or X.shape[1] != expected_features:
+        raise ValueError(
+            f"Feature mismatch: expected {expected_features}, "
+            f"received shape {X.shape}"
+        )
+
+    np.random.shuffle(X)
+
+    return X
+
+
+# --------------------------------------------------
+# Train and save model
+# --------------------------------------------------
 
 def main():
+
+    print("=" * 60)
+    print("TOURIST SAFETY ANOMALY MODEL TRAINING")
+    print("=" * 60)
+
+    print(f"Python-compatible sklearn version: {sklearn.__version__}")
+    print(f"NumPy version: {np.__version__}")
+
     X = build_dataset()
-    contamination = 100 / (1900 + 100)  # matches the mix ratio above
+
+    contamination = N_ANOMALY / (N_NORMAL + N_ANOMALY)
 
     model = IsolationForest(
         n_estimators=200,
         contamination=contamination,
         random_state=42,
+        n_jobs=-1
     )
+
+    print("\nTraining model...")
+
     model.fit(X)
 
-    joblib.dump(model, "model.joblib")
+    # Save model next to this training script.
+    MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
 
-    # quick sanity check against a few obvious cases, printed so it's
-    # visible right after training instead of trusting it blindly
+    joblib.dump(model, MODEL_PATH, compress=3)
+
+    print("\nModel saved successfully!")
+    print(f"Model location: {MODEL_PATH}")
+
+    # --------------------------------------------------
+    # Verify saved model can be loaded
+    # --------------------------------------------------
+
+    print("\nVerifying saved model...")
+
+    loaded_model = joblib.load(MODEL_PATH)
+
+    if not isinstance(loaded_model, IsolationForest):
+        raise TypeError("Saved model is not an IsolationForest model.")
+
+    if loaded_model.n_features_in_ != len(FEATURE_NAMES):
+        raise ValueError("Saved model feature count does not match.")
+
+    print("Model loading verification successful!")
+
+    # --------------------------------------------------
+    # Test sample predictions
+    # --------------------------------------------------
+
     checks = {
-        "ordinary sightseeing": [10, 15, 8, 0.6, 0],
-        "gone dark 3 hours": [4, 6, 180, 0.4, 0],
-        "gps teleport": [300, 450, 5, 10, 0],
-        "wandering off itinerary": [18, 25, 12, 20, 1],
-        "camping near border zone repeatedly": [10, 14, 10, 1.2, 6],
+
+        "Ordinary sightseeing":
+            [10, 15, 8, 0.6, 0],
+
+        "Gone dark 3 hours":
+            [4, 6, 180, 0.4, 0],
+
+        "GPS teleport":
+            [300, 450, 5, 10, 0],
+
+        "Wandering off itinerary":
+            [18, 25, 12, 20, 1],
+
+        "Repeated risk-zone entries":
+            [10, 14, 10, 1.2, 6]
     }
-    print(f"Trained on {len(X)} samples (contamination={contamination:.3f})")
-    print(f"Features: {FEATURE_NAMES}")
+
+    print("\nMODEL PREDICTION RESULTS")
     print("-" * 60)
+
     for label, features in checks.items():
-        pred = model.predict([features])[0]        # -1 = anomaly, 1 = normal
-        score = model.decision_function([features])[0]  # lower = more anomalous
-        flag = "ANOMALY" if pred == -1 else "normal"
-        print(f"{label:35s} -> {flag:8s} (score={score:+.3f})")
+
+        prediction = loaded_model.predict([features])[0]
+
+        score = loaded_model.decision_function([features])[0]
+
+        result = "ANOMALY" if prediction == -1 else "NORMAL"
+
+        print(
+            f"{label:35s} -> "
+            f"{result:8s} "
+            f"(score={score:+.3f})"
+        )
+
+    print("-" * 60)
+    print(f"Training samples: {len(X)}")
+    print(f"Feature names: {FEATURE_NAMES}")
+    print("TRAINING COMPLETED SUCCESSFULLY!")
 
 
 if __name__ == "__main__":
