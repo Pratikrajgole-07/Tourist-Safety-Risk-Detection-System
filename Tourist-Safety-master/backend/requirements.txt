@@ -10,7 +10,7 @@ pillow>=10.4
 twilio>=9.3
 scikit-learn>=1.7.2
 numpy>=2.2.6
-joblib>=1.4.2cd Tourist-Safety-master\backend
+joblib>=1.4.2
 web3>=6.20
 fastapi
 uvicorn
